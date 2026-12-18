@@ -1,8 +1,9 @@
-
 """Стартовые тесты клиента из предыдущего спринта."""
 
+import json
 import os
 
+import allure
 import pytest
 import requests
 from dotenv import load_dotenv
@@ -11,6 +12,45 @@ from api_client import CourierAPIClient
 from models import CourierModel
 
 load_dotenv()
+
+
+@allure.step("Подготовка данных курьера")
+def prepare_courier_payload(data):
+    return data.copy()
+
+
+@allure.step("Отправка запроса на создание курьера")
+def send_create_request(client, payload):
+    response = client.create_courier(payload)
+
+    allure.attach(
+        json.dumps(payload, indent=2, ensure_ascii=False),
+        name="Тело запроса",
+        attachment_type=allure.attachment_type.JSON,
+    )
+
+    allure.attach(
+        json.dumps(response, indent=2, ensure_ascii=False),
+        name="Тело ответа",
+        attachment_type=allure.attachment_type.JSON,
+    )
+
+    allure.attach(
+        f"curl -X POST '{client.base_url}/couriers' "
+        "-H 'Content-Type: application/json' "
+        "-H 'Authorization: Bearer <TOKEN>' "
+        f"-d '{json.dumps(payload, ensure_ascii=False)}'",
+        name="curl для воспроизведения",
+        attachment_type=allure.attachment_type.TEXT,
+    )
+
+    return response
+
+
+@allure.step("Проверка ответа при создании курьера")
+def check_create_response(response):
+    assert "id" in response
+    assert isinstance(response["id"], int)
 
 
 @pytest.fixture(scope="session")
@@ -44,7 +84,9 @@ class TestCourierClient:
 
     def test_update_courier(self, client, new_courier_data):
         # Arrange
-        created = client.create_courier(new_courier_data)
+        payload = prepare_courier_payload(new_courier_data)
+        created = send_create_request(client, payload)
+        check_create_response(created)
         courier_id = created["id"]
 
         # Act
